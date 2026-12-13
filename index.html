@@ -171,7 +171,7 @@ main.nostage .stagewrap{display:none}
         <input id="q" placeholder="Song title or artist, e.g. My Way Sinatra" aria-label="Search songs" autocomplete="off">
         <button class="hot" type="submit">Search</button>
       </form>
-      <p class="small" id="searchInfo">Searches add “karaoke” and show HD, embeddable videos only. Repeat searches are free (saved on this device).</p>
+      <p class="small" id="searchInfo">Searches add “videoke” and show HD, embeddable videos only. Repeat searches are free (saved on this device).</p>
       <div class="list" id="results"></div>
     </div>
 
@@ -231,7 +231,7 @@ dialog li{margin:4px 0}
   <input id="apiKey" placeholder="Paste your key (starts with AIza…)" autocomplete="off">
   <p class="small">Saved only on this device. Each device (PC, phone) needs the key once.</p>
   <label for="suffix">Words added to every search</label>
-  <input id="suffix" value="karaoke">
+  <input id="suffix" value="videoke">
   <div class="check"><input type="checkbox" id="hdOnly" checked><label for="hdOnly" style="margin:0">HD videos only</label></div>
   <div class="check"><input type="checkbox" id="preferMv" checked><label for="preferMv" style="margin:0">Put videos with a moving background first</label></div>
   <div class="check"><input type="checkbox" id="hideLyrics"><label for="hideLyrics" style="margin:0">Hide still-picture and lyrics-only videos</label></div>
@@ -262,8 +262,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const dec = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const KEY = 'setupgo-videoke-v1';
 
-let S = {key:'', suffix:'karaoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[], preferMv:true, hideLyrics:false, chan:{}, vis2:{}};
-try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) S = Object.assign(S, saved); delete S.vis; } catch(e) {}
+let S = {key:'', suffix:'videoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[], preferMv:true, hideLyrics:false, chan:{}, vis2:{}};
+try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) S = Object.assign(S, saved); delete S.vis; if (S.suffix === 'karaoke' && !S.suffixSet) S.suffix = 'videoke'; S.suffixSet = true; } catch(e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
 
 if (location.protocol === 'file:') $('fileWarn').style.display = 'block';
