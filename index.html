@@ -233,8 +233,8 @@ dialog li{margin:4px 0}
   <label for="suffix">Words added to every search</label>
   <input id="suffix" value="karaoke">
   <div class="check"><input type="checkbox" id="hdOnly" checked><label for="hdOnly" style="margin:0">HD videos only</label></div>
-  <div class="check"><input type="checkbox" id="preferMv" checked><label for="preferMv" style="margin:0">Put videos with a background video first</label></div>
-  <div class="check"><input type="checkbox" id="hideLyrics"><label for="hideLyrics" style="margin:0">Hide lyrics-only videos (plain background)</label></div>
+  <div class="check"><input type="checkbox" id="preferMv" checked><label for="preferMv" style="margin:0">Put videos with a moving background first</label></div>
+  <div class="check"><input type="checkbox" id="hideLyrics"><label for="hideLyrics" style="margin:0">Hide still-picture and lyrics-only videos</label></div>
   <p class="small">The app guesses this from 3 preview frames of each video. It is a guess, so check the small frames under each result.</p>
   <label>Karaoke channels</label>
   <div id="chanList" class="small">No preferred or hidden channels yet. Use “Prefer channel” or “Hide channel” on a search result.</div>
@@ -262,8 +262,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const dec = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const KEY = 'setupgo-videoke-v1';
 
-let S = {key:'', suffix:'karaoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[], preferMv:true, hideLyrics:false, chan:{}, vis:{}};
-try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) S = Object.assign(S, saved); } catch(e) {}
+let S = {key:'', suffix:'karaoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[], preferMv:true, hideLyrics:false, chan:{}, vis2:{}};
+try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) S = Object.assign(S, saved); delete S.vis; } catch(e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
 
 if (location.protocol === 'file:') $('fileWarn').style.display = 'block';
@@ -296,9 +296,9 @@ $('singer').oninput = e => { S.singer = e.target.value; save(); };
 /* ---------- song card ---------- */
 const tvUrl = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
 const badges = s => {
-  const v = S.vis[s.id];
+  const v = S.vis2[s.id];
   return (S.chan[s.ch] > 0 ? '<span class="badge pf">Preferred channel</span>' : '') +
-    (v == null ? '' : v >= MV_LIMIT ? '<span class="badge mv">Background video</span>' : '<span class="badge ly">Lyrics only</span>');
+    (v == null ? '' : v >= MV_LIMIT ? '<span class="badge mv">Moving video</span>' : '<span class="badge ly">Still picture</span>');
 };
 const card = (s, acts, num, frames) => `
   <div class="item">
@@ -316,7 +316,7 @@ const cx = cv.getContext('2d', {willReadFrequently:true});
 const tried = new Set();
 /* Score 0..1: many colours + changing picture = background video; few colours + same picture = plain lyrics. */
 const analyze = async id => {
-  if (id in S.vis) return S.vis[id];
+  if (id in S.vis2) return S.vis2[id];
   if (tried.has(id)) return null;
   tried.add(id);
   const imgs = await Promise.all([1,2,3].map(n => loadImg(`https://i.ytimg.com/vi/${id}/${n}.jpg`)));
@@ -331,25 +331,23 @@ const analyze = async id => {
     for (const v of bins.values()) if (v >= 3) colours++;
   }
   colours /= 3;
-  let change = 0;
-  for (let f = 1; f < 3; f++) {
-    const a = fr[f-1], b = fr[f]; let s = 0;
-    for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]);
-    change += s / (a.length / 4) / 3;
-  }
-  change /= 2;
-  const score = Math.round((Math.min(1, colours / 60) * 0.6 + Math.min(1, change / 35) * 0.4) * 100) / 100;
-  S.vis[id] = score;
-  const keys = Object.keys(S.vis);
-  if (keys.length > 3000) for (const k of keys.slice(0, 500)) delete S.vis[k];
+  /* Compare only the top part of the picture (above the lyrics) between the middle and late frames.
+     A real moving video changes there; a still picture or plain background stays the same. */
+  const a = fr[1], b = fr[2]; let s = 0, n = 0;
+  for (let i = 0; i < 40 * 14 * 4; i += 4) { s += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]); n++; }
+  const change = s / n / 3;
+  const score = Math.round((Math.min(1, colours / 60) * 0.25 + Math.min(1, change / 35) * 0.75) * 100) / 100;
+  S.vis2[id] = score;
+  const keys = Object.keys(S.vis2);
+  if (keys.length > 3000) for (const k of keys.slice(0, 500)) delete S.vis2[k];
   return score;
 };
 /* Order: preferred channels, then background videos, then unknown, then lyrics-only. Hidden channels removed. */
 const rank = list => list
   .map((s, i) => ({s, i}))
-  .filter(({s}) => !(S.chan[s.ch] < 0) && !(S.hideLyrics && S.vis[s.id] != null && S.vis[s.id] < MV_LIMIT))
+  .filter(({s}) => !(S.chan[s.ch] < 0) && !(S.hideLyrics && S.vis2[s.id] != null && S.vis2[s.id] < MV_LIMIT))
   .sort((a, b) => {
-    const k = s => (S.chan[s.ch] > 0 ? 4 : 0) + (S.preferMv ? (S.vis[s.id] == null ? 1 : S.vis[s.id] >= MV_LIMIT ? 2 : 0) : 0);
+    const k = s => (S.chan[s.ch] > 0 ? 4 : 0) + (S.preferMv ? (S.vis2[s.id] == null ? 1 : S.vis2[s.id] >= MV_LIMIT ? 2 : 0) : 0);
     return k(b.s) - k(a.s) || a.i - b.i;
   })
   .map(x => x.s);
@@ -377,8 +375,8 @@ const checkResults = list => {
   for (const s of list) analyze(s.id).then(() => { clearTimeout(reT); reT = setTimeout(() => {
     save(); if (lastResults !== list) return;
     renderResults();
-    const known = list.filter(s => S.vis[s.id] != null), mv = known.filter(s => S.vis[s.id] >= MV_LIMIT).length;
-    $('searchInfo').textContent = known.length ? `${list.length} videos: ${mv} with background video, ${known.length - mv} lyrics-only. Check the 3 frames under each one.` : `${list.length} karaoke videos found. Look at the 3 frames under each one to see the background.`;
+    const known = list.filter(s => S.vis2[s.id] != null), mv = known.filter(s => S.vis2[s.id] >= MV_LIMIT).length;
+    $('searchInfo').textContent = known.length ? `${list.length} videos: ${mv} with moving video, ${known.length - mv} still picture. Check the 3 frames under each one.` : `${list.length} karaoke videos found. Look at the 3 frames under each one to see the background.`;
   }, 300); });
 };
 $('results').onclick = e => {
@@ -420,7 +418,7 @@ $('searchForm').onsubmit = async e => {
   try {
     const {list, cached} = await ytSearch(q);
     lastResults = list; renderResults(); checkResults(list);
-    $('searchInfo').textContent = (cached ? 'Saved results (no search used). ' : list.length + ' karaoke videos found. ') + 'Checking which have a background video…';
+    $('searchInfo').textContent = (cached ? 'Saved results (no search used). ' : list.length + ' karaoke videos found. ') + 'Checking which have a moving video…';
   } catch(err) { $('searchInfo').textContent = err.message; }
 };
 
