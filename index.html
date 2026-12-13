@@ -54,6 +54,8 @@ main.nostage .stagewrap{display:none}
 #nowTitle{font-weight:600}
 .volbox{display:flex;align-items:center;gap:6px}
 #volVal{min-width:3ch;text-align:center;font-weight:700}
+.tapplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:800 clamp(20px,3vw,36px) Outfit;min-height:72px;padding:0 32px;border-radius:999px;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:2}
+.tapplay[hidden]{display:none}
 .meter{width:90px;height:10px;border-radius:6px;background:#0e1530;border:1px solid var(--line);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--grad);transition:width .1s}
 .scorebox{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:radial-gradient(circle at 50% 40%,#3a1640,#0b1024 70%)}
@@ -87,6 +89,7 @@ main.nostage .stagewrap{display:none}
           <p id="idleMsg">Search for a song and press Reserve. Then press Start show.</p>
         </div>
       </div>
+      <button class="tapplay hot" id="tapPlay" hidden>▶ Tap to play</button>
       <div class="banner" id="nowBanner"></div>
       <div class="banner" id="nextBanner"></div>
       <div class="scorebox" id="scoreBox" hidden>
@@ -587,7 +590,8 @@ $('importFile').onchange = async e => {
 const reserve = s => {
   S.queue.push({id:s.id, title:s.title, ch:s.ch, singer:S.singer || ''});
   save(); renderQueue(); toast('Reserved: ' + s.title + ' (#' + S.queue.length + ' in queue)');
-  if (player && started && !cur) playNext();
+  /* like a real videoke: if nothing is playing, the reserved song starts right away */
+  if (S.showPlayer && ready && !cur) { started = true; playNext(); }
 };
 const renderQueue = () => {
   $('qCount').textContent = S.queue.length;
@@ -615,7 +619,8 @@ $('queue').onclick = e => {
 $('btnClear').onclick = () => { S.queue = []; save(); renderQueue(); };
 
 /* ---------- player ---------- */
-let player = null, ready = false, started = false, cur = null, nowT;
+let player = null, ready = false, started = false, cur = null, nowT, watchT;
+$('tapPlay').onclick = () => { $('tapPlay').hidden = true; if (mic.ctx) mic.ctx.resume(); player.unMute(); player.playVideo(); };
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('yt', {
     width:'100%', height:'100%',
@@ -624,6 +629,7 @@ window.onYouTubeIframeAPIReady = () => {
       onReady: () => { ready = true; if (started && !cur) playNext(); },
       onStateChange: e => {
         if (e.data === YT.PlayerState.ENDED) finishSong();
+        if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING) { $('tapPlay').hidden = true; clearTimeout(watchT); }
         if (e.data === YT.PlayerState.PLAYING) $('btnPause').textContent = 'Pause';
         if (e.data === YT.PlayerState.PAUSED) $('btnPause').textContent = 'Resume';
       },
@@ -641,7 +647,14 @@ const load = s => {
   hideScore(); resetStats();
   $('idle').style.display = 'none';
   player.loadVideoById(s.id);
+  player.playVideo();
   setVol(S.vol[s.id] ?? 80, false);
+  /* if the browser blocked autoplay (only a still picture shows), offer a big Tap to play button */
+  clearTimeout(watchT);
+  watchT = setTimeout(() => {
+    const st = player.getPlayerState();
+    if (cur && st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING && st !== YT.PlayerState.PAUSED) $('tapPlay').hidden = false;
+  }, 3500);
   $('nowTitle').textContent = s.title + (s.singer ? ' — ' + s.singer : '');
   const nb = $('nowBanner');
   nb.innerHTML = 'Now singing: <em>' + esc(s.singer || 'Next singer') + '</em> · ' + esc(s.title);
