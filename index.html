@@ -141,6 +141,12 @@ main.nostage .stagewrap{display:none}
 .item .acts button,.item .acts a{min-height:40px;font-size:14px;padding:0 12px}
 .item .acts a{display:inline-flex;align-items:center;border-radius:12px;background:#0e1530;border:1px solid var(--line);text-decoration:none;font-weight:600}
 .num{font:800 15px Outfit;color:var(--amber)}
+.frames{display:flex;gap:4px;margin-top:6px}
+.frames img{width:calc(33.3% - 3px);max-width:90px;aspect-ratio:4/3;object-fit:cover;border-radius:5px;background:#000}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;margin:4px 6px 0 0}
+.badge.mv{background:var(--grad);color:#1a0d10}
+.badge.ly{background:#0e1530;color:var(--mute);border:1px solid var(--line)}
+.badge.pf{background:#1d3a2c;color:#bff5d6}
 .empty{color:var(--mute);text-align:center;padding:20px 8px}
 .qhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .qhead .grow{flex:1}
@@ -224,6 +230,12 @@ dialog li{margin:4px 0}
   <label for="suffix">Words added to every search</label>
   <input id="suffix" value="karaoke">
   <div class="check"><input type="checkbox" id="hdOnly" checked><label for="hdOnly" style="margin:0">HD videos only</label></div>
+  <div class="check"><input type="checkbox" id="preferMv" checked><label for="preferMv" style="margin:0">Put videos with a background video first</label></div>
+  <div class="check"><input type="checkbox" id="hideLyrics"><label for="hideLyrics" style="margin:0">Hide lyrics-only videos (plain background)</label></div>
+  <p class="small">The app guesses this from 3 preview frames of each video. It is a guess, so check the small frames under each result.</p>
+  <label>Karaoke channels</label>
+  <div id="chanList" class="small">No preferred or hidden channels yet. Use “Prefer channel” or “Hide channel” on a search result.</div>
+  <button id="btnChanReset" style="margin-top:8px">Clear channel choices</button>
   <h3 style="margin-top:18px;font-size:18px">How to get a free API key</h3>
   <ol>
     <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> and sign in with your Google account.</li>
@@ -247,7 +259,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const dec = s => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 const KEY = 'setupgo-videoke-v1';
 
-let S = {key:'', suffix:'karaoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[]};
+let S = {key:'', suffix:'karaoke', hd:true, showPlayer: innerWidth > 900, queue:[], book:[], vol:{}, cache:{}, cacheOrder:[], singer:'', scoring:false, scores:[], preferMv:true, hideLyrics:false, chan:{}, vis:{}};
 try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) S = Object.assign(S, saved); } catch(e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
 
@@ -267,36 +279,113 @@ const showTab = name => { for (const n in panes) { $('tab'+n).setAttribute('aria
 for (const n in panes) $('tab'+n).onclick = () => showTab(n);
 
 /* ---------- settings ---------- */
-const openSettings = () => { $('apiKey').value = S.key; $('suffix').value = S.suffix; $('hdOnly').checked = S.hd; $('dlg').showModal(); };
+const renderChans = () => {
+  const names = Object.keys(S.chan).sort();
+  $('chanList').innerHTML = names.length ? names.map(n => `<span class="badge ${S.chan[n] > 0 ? 'pf' : 'ly'}">${S.chan[n] > 0 ? 'Preferred' : 'Hidden'}: ${esc(n)}</span>`).join('') : 'No preferred or hidden channels yet. Use “Prefer channel” or “Hide channel” on a search result.';
+};
+const openSettings = () => { $('apiKey').value = S.key; $('suffix').value = S.suffix; $('hdOnly').checked = S.hd; $('preferMv').checked = S.preferMv; $('hideLyrics').checked = S.hideLyrics; renderChans(); $('dlg').showModal(); };
 $('btnSettings').onclick = openSettings;
-$('btnSave').onclick = () => { S.key = $('apiKey').value.trim(); S.suffix = $('suffix').value.trim(); S.hd = $('hdOnly').checked; save(); $('dlg').close(); toast('Settings saved'); };
+$('btnSave').onclick = () => { S.key = $('apiKey').value.trim(); S.suffix = $('suffix').value.trim(); S.hd = $('hdOnly').checked; S.preferMv = $('preferMv').checked; S.hideLyrics = $('hideLyrics').checked; save(); $('dlg').close(); renderResults(); toast('Settings saved'); };
+$('btnChanReset').onclick = () => { S.chan = {}; save(); renderChans(); renderResults(); };
 $('singer').value = S.singer || '';
 $('singer').oninput = e => { S.singer = e.target.value; save(); };
 
 /* ---------- song card ---------- */
 const tvUrl = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
-const card = (s, acts, num) => `
+const badges = s => {
+  const v = S.vis[s.id];
+  return (S.chan[s.ch] > 0 ? '<span class="badge pf">Preferred channel</span>' : '') +
+    (v == null ? '' : v >= MV_LIMIT ? '<span class="badge mv">Background video</span>' : '<span class="badge ly">Lyrics only</span>');
+};
+const card = (s, acts, num, frames) => `
   <div class="item">
     <img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt="" loading="lazy">
-    <div>${num ? `<div class="num">#${esc(num)}</div>` : ''}<div class="t">${esc(s.title)}</div><div class="c">${esc(s.ch)}${s.singer ? ' · Singer: ' + esc(s.singer) : ''}</div></div>
+    <div>${num ? `<div class="num">#${esc(num)}</div>` : ''}<div class="t">${esc(s.title)}</div><div class="c">${esc(s.ch)}${s.singer ? ' · Singer: ' + esc(s.singer) : ''}</div>
+      ${frames ? `<div>${badges(s)}</div><div class="frames">${[1,2,3].map(n => `<img src="https://i.ytimg.com/vi/${esc(s.id)}/${n}.jpg" alt="" loading="lazy">`).join('')}</div>` : ''}</div>
     <div class="acts">${acts}</div>
   </div>`;
 
+/* ---------- background-video check (from 3 preview frames) ---------- */
+const MV_LIMIT = 0.45;
+const loadImg = src => new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+const cx = cv.getContext('2d', {willReadFrequently:true});
+const tried = new Set();
+/* Score 0..1: many colours + changing picture = background video; few colours + same picture = plain lyrics. */
+const analyze = async id => {
+  if (id in S.vis) return S.vis[id];
+  if (tried.has(id)) return null;
+  tried.add(id);
+  const imgs = await Promise.all([1,2,3].map(n => loadImg(`https://i.ytimg.com/vi/${id}/${n}.jpg`)));
+  if (imgs.some(i => !i)) return null;
+  const fr = [];
+  try { for (const im of imgs) { cx.drawImage(im, 0, 0, 40, 30); fr.push(cx.getImageData(0, 0, 40, 30).data); } }
+  catch(e) { return null; }
+  let colours = 0;
+  for (const d of fr) {
+    const bins = new Map();
+    for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 5) << 6 | (d[i+1] >> 5) << 3 | (d[i+2] >> 5); bins.set(k, (bins.get(k) || 0) + 1); }
+    for (const v of bins.values()) if (v >= 3) colours++;
+  }
+  colours /= 3;
+  let change = 0;
+  for (let f = 1; f < 3; f++) {
+    const a = fr[f-1], b = fr[f]; let s = 0;
+    for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]);
+    change += s / (a.length / 4) / 3;
+  }
+  change /= 2;
+  const score = Math.round((Math.min(1, colours / 60) * 0.6 + Math.min(1, change / 35) * 0.4) * 100) / 100;
+  S.vis[id] = score;
+  const keys = Object.keys(S.vis);
+  if (keys.length > 3000) for (const k of keys.slice(0, 500)) delete S.vis[k];
+  return score;
+};
+/* Order: preferred channels, then background videos, then unknown, then lyrics-only. Hidden channels removed. */
+const rank = list => list
+  .map((s, i) => ({s, i}))
+  .filter(({s}) => !(S.chan[s.ch] < 0) && !(S.hideLyrics && S.vis[s.id] != null && S.vis[s.id] < MV_LIMIT))
+  .sort((a, b) => {
+    const k = s => (S.chan[s.ch] > 0 ? 4 : 0) + (S.preferMv ? (S.vis[s.id] == null ? 1 : S.vis[s.id] >= MV_LIMIT ? 2 : 0) : 0);
+    return k(b.s) - k(a.s) || a.i - b.i;
+  })
+  .map(x => x.s);
+const pickBest = async list => {
+  await Promise.all(list.slice(0, 10).map(s => analyze(s.id)));
+  save();
+  return rank(list)[0] || null;
+};
+
 /* ---------- search ---------- */
-let lastResults = [];
+let lastResults = [], shown = [], reT;
 const renderResults = () => {
-  $('results').innerHTML = lastResults.length ? lastResults.map((s, i) => card(s, `
+  shown = rank(lastResults);
+  const hiddenN = lastResults.length - shown.length;
+  $('results').innerHTML = shown.length ? shown.map((s, i) => card(s, `
     <button class="hot" data-a="res" data-i="${i}">Reserve</button>
     <button data-a="now" data-i="${i}">Play now</button>
     <button data-a="fav" data-i="${i}">${S.book.some(b => b.id === s.id) ? '★ Saved' : '☆ Save'}</button>
-    <a href="${tvUrl(s.id)}" target="_blank" rel="noopener">Play on TV app</a>`)).join('') : '<div class="empty">No results yet.</div>';
+    <a href="${tvUrl(s.id)}" target="_blank" rel="noopener">Play on TV app</a>
+    <button data-a="pref" data-i="${i}">${S.chan[s.ch] > 0 ? 'Unprefer channel' : 'Prefer channel'}</button>
+    <button data-a="hide" data-i="${i}">Hide channel</button>`, null, true)).join('') + (hiddenN ? `<p class="small">${hiddenN} video(s) hidden by your filters (Settings).</p>` : '')
+    : lastResults.length ? '<div class="empty">All results are hidden by your filters. Change them in Settings.</div>' : '<div class="empty">No results yet.</div>';
+};
+const checkResults = list => {
+  for (const s of list) analyze(s.id).then(() => { clearTimeout(reT); reT = setTimeout(() => {
+    save(); if (lastResults !== list) return;
+    renderResults();
+    const known = list.filter(s => S.vis[s.id] != null), mv = known.filter(s => S.vis[s.id] >= MV_LIMIT).length;
+    $('searchInfo').textContent = known.length ? `${list.length} videos: ${mv} with background video, ${known.length - mv} lyrics-only. Check the 3 frames under each one.` : `${list.length} karaoke videos found. Look at the 3 frames under each one to see the background.`;
+  }, 300); });
 };
 $('results').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  const s = lastResults[+b.dataset.i];
+  const s = shown[+b.dataset.i];
   if (b.dataset.a === 'res') reserve(s);
   if (b.dataset.a === 'now') playNow(s);
   if (b.dataset.a === 'fav') { toggleFav(s); renderResults(); }
+  if (b.dataset.a === 'pref') { if (S.chan[s.ch] > 0) delete S.chan[s.ch]; else S.chan[s.ch] = 1; save(); renderResults(); toast(S.chan[s.ch] ? s.ch + ' will be shown first' : 'Channel no longer preferred'); }
+  if (b.dataset.a === 'hide') { S.chan[s.ch] = -1; save(); renderResults(); toast(s.ch + ' hidden. Undo in Settings.'); }
 };
 
 /* One YouTube search, saved on this device. Returns {list, cached} or throws an Error with a plain message. */
@@ -305,7 +394,7 @@ const ytSearch = async q => {
   const ck = full.toLowerCase() + '|' + S.hd;
   if (S.cache[ck]) return {list:S.cache[ck], cached:true};
   if (!S.key) { openSettings(); throw new Error('Add your YouTube API key first (Settings).'); }
-  const p = new URLSearchParams({part:'snippet', type:'video', maxResults:'15', q:full, videoEmbeddable:'true', key:S.key});
+  const p = new URLSearchParams({part:'snippet', type:'video', maxResults:'25', q:full, videoEmbeddable:'true', key:S.key});
   if (S.hd) p.set('videoDefinition', 'high');
   let r, j;
   try { r = await fetch('https://www.googleapis.com/youtube/v3/search?' + p); j = await r.json(); }
@@ -327,8 +416,8 @@ $('searchForm').onsubmit = async e => {
   $('searchInfo').textContent = 'Searching…';
   try {
     const {list, cached} = await ytSearch(q);
-    lastResults = list; renderResults();
-    $('searchInfo').textContent = cached ? 'Saved results (no search used).' : list.length + ' karaoke videos found.';
+    lastResults = list; renderResults(); checkResults(list);
+    $('searchInfo').textContent = (cached ? 'Saved results (no search used). ' : list.length + ' karaoke videos found. ') + 'Checking which have a background video…';
   } catch(err) { $('searchInfo').textContent = err.message; }
 };
 
@@ -431,8 +520,9 @@ $('browseList').onclick = async e => {
   b.disabled = true;
   try {
     const {list} = await ytSearch(s.title + ' ' + s.artist);
-    if (!list.length) { toast('No HD karaoke video found for ' + s.title); return; }
-    const v = {id:list[0].id, title:s.title + ' — ' + s.artist, ch:list[0].ch};
+    const best = await pickBest(list);
+    if (!best) { toast('No HD karaoke video found for ' + s.title + ' (check your filters in Settings)'); return; }
+    const v = {id:best.id, title:s.title + ' — ' + s.artist, ch:best.ch};
     if (b.dataset.a === 'res') reserve(v);
     if (b.dataset.a === 'now') playNow(v);
     if (b.dataset.a === 'tv') location.href = tvUrl(v.id);
