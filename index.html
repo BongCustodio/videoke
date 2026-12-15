@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SetupGo Videoke</title>
-<meta name="description" content="SetupGo Videoke: search free HD karaoke videos on YouTube, reserve songs in a queue, and play them full screen on your TV from a PC or Android phone.">
+<meta name="description" content="SetupGo Videoke: search free HD karaoke videos on YouTube, reserve songs in a queue, and play them full screen on your TV from a PC or Android phone. Star mode shows each singer's photo or video beside the karaoke.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -40,11 +40,38 @@ main.nostage .stagewrap{display:none}
 /* stage */
 .stage{position:relative;aspect-ratio:16/9;background:#000;border-radius:18px;overflow:hidden}
 .stage:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
-#yt,#yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 30% 20%,#2a1640,#0b1024 60%)}
+#ytBox{position:absolute;inset:0;z-index:1;transition:all .5s ease}
+#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+/* Star mode layers: background behind the player, singer area beside it (never on top of the YouTube player) */
+.bgLayer{position:absolute;inset:0;overflow:hidden;display:none;background:radial-gradient(circle at 25% 20%,#3a1640,#0b1024 65%)}
+.bgLayer video,.bgLayer img{width:100%;height:100%;object-fit:cover}
+.bgLayer img.kb,.starMedia img.kb{animation:kb 18s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.16) translate(-3%,-2%)}}
+.starSide,.starStrip{position:absolute;display:none;z-index:1;color:#fff;text-align:center}
+.starMedia{position:relative;border-radius:22px;overflow:hidden;background:var(--grad);box-shadow:0 0 calc(10px + var(--lvl,0) * 70px) calc(var(--lvl,0) * 18px) rgba(255,61,110,.75);transform:scale(calc(1 + var(--lvl,0) * .06));transition:box-shadow .12s,transform .12s}
+.starMedia img,.starMedia video{width:100%;height:100%;object-fit:cover;display:block}
+.starMedia .ini{width:100%;height:100%;display:grid;place-items:center;font:800 clamp(30px,7vw,110px) Outfit;color:#1a0d10}
+.starName{font:800 clamp(16px,2.6vw,40px)/1.1 Outfit;margin-top:4%;overflow-wrap:anywhere}
+.starNow{font:700 clamp(10px,1.2vw,18px) Inter;color:var(--amber);letter-spacing:.02em;margin-bottom:5%}
+.starStrip .starNow{margin:0}
+.starSong{font-size:clamp(10px,1.1vw,17px);color:#d9def5;margin-top:3%;overflow-wrap:anywhere}
+.starNext{font-size:clamp(9px,1vw,15px);color:var(--mute);margin-top:6%;overflow-wrap:anywhere}
+/* layout: Star panel — karaoke left, singer right */
+.stage.lay-star .bgLayer,.stage.lay-bg .bgLayer{display:block}
+.stage.lay-star #ytBox{left:1.5%;top:12%;width:74%;height:74%;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.stage.lay-star .starSide{display:flex;flex-direction:column;justify-content:center;align-items:center;left:77%;width:21.5%;top:4%;bottom:4%;padding:2%;background:rgba(11,16,36,.55);border-radius:18px}
+.stage.lay-star .starSide .starMedia{width:100%;aspect-ratio:3/4}
+/* layout: Background — your clip fills the screen, karaoke in a frame, singer strip below */
+.stage.lay-bg #ytBox{left:12%;top:3%;width:76%;height:76%;border-radius:12px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.7)}
+.stage.lay-bg .starStrip{display:flex;align-items:center;gap:2%;left:12%;right:12%;bottom:2.5%;height:15%;padding:0 2%;background:rgba(11,16,36,.6);border-radius:16px;text-align:left}
+.stage.lay-bg .starStrip .starMedia{height:80%;aspect-ratio:1;border-radius:50%;flex:none}
+.stage.lay-bg .starStrip .starName{margin:0;font-size:clamp(14px,2.2vw,34px)}
+.stage.lay-bg .starStrip .starNext{margin:0 0 0 auto;text-align:right;max-width:40%}
+.stage.lay-star .banner,.stage.lay-bg .banner{display:none}
+.idle{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(circle at 30% 20%,#2a1640,#0b1024 60%)}
 .idle h2{font-size:clamp(28px,5vw,64px);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .idle p{color:var(--mute);font-size:clamp(15px,2vw,24px);margin:10px 0 0}
-.banner{position:absolute;left:0;right:0;padding:12px 18px;font:700 clamp(15px,2.2vw,30px) Outfit;background:linear-gradient(90deg,rgba(11,16,36,.92),rgba(11,16,36,.55));pointer-events:none;opacity:0;transition:opacity .4s}
+.banner{position:absolute;left:0;right:0;z-index:2;padding:12px 18px;font:700 clamp(15px,2.2vw,30px) Outfit;background:linear-gradient(90deg,rgba(11,16,36,.92),rgba(11,16,36,.55));pointer-events:none;opacity:0;transition:opacity .4s}
 .banner.on{opacity:1}
 #nowBanner{top:0}
 #nextBanner{bottom:0}
@@ -54,11 +81,11 @@ main.nostage .stagewrap{display:none}
 #nowTitle{font-weight:600}
 .volbox{display:flex;align-items:center;gap:6px}
 #volVal{min-width:3ch;text-align:center;font-weight:700}
-.tapplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:800 clamp(20px,3vw,36px) Outfit;min-height:72px;padding:0 32px;border-radius:999px;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:2}
+.tapplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:800 clamp(20px,3vw,36px) Outfit;min-height:72px;padding:0 32px;border-radius:999px;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:4}
 .tapplay[hidden]{display:none}
 .meter{width:90px;height:10px;border-radius:6px;background:#0e1530;border:1px solid var(--line);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--grad);transition:width .1s}
-.scorebox{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:radial-gradient(circle at 50% 40%,#3a1640,#0b1024 70%)}
+.scorebox{position:absolute;inset:0;z-index:3;display:grid;place-items:center;text-align:center;padding:20px;background:radial-gradient(circle at 50% 40%,#3a1640,#0b1024 70%)}
 .scorebox[hidden]{display:none}
 .scorebox p{margin:6px 0;font:700 clamp(16px,2.4vw,30px) Outfit}
 .scorebox .big{font:800 clamp(80px,18vw,240px)/1 Outfit;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -82,7 +109,10 @@ main.nostage .stagewrap{display:none}
 <main id="main">
   <section class="stagewrap">
     <div class="stage" id="stage">
-      <div id="yt"></div>
+      <div class="bgLayer" id="bgLayer"></div>
+      <div id="ytBox"><div id="yt"></div></div>
+      <div class="starSide" id="starSide"></div>
+      <div class="starStrip" id="starStrip"></div>
       <div class="idle" id="idle">
         <div>
           <h2>Reserve a song</h2>
@@ -117,7 +147,7 @@ main.nostage .stagewrap{display:none}
 
 <style>
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .tabs button{background:transparent;border:1px solid var(--line);padding:0 6px;font-size:14px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg button[aria-pressed=true]{background:#2b3a7a;outline:2px solid var(--amber)}
@@ -157,13 +187,15 @@ main.nostage .stagewrap{display:none}
 </style>
   <section class="panel">
     <div class="row">
-      <input id="singer" placeholder="Singer name (optional)" aria-label="Singer name">
+      <input id="singer" placeholder="Singer name (optional)" aria-label="Singer name" list="singerList" autocomplete="off">
+      <datalist id="singerList"></datalist>
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabSearch" aria-selected="true">Search</button>
       <button role="tab" id="tabBrowse" aria-selected="false">Browse</button>
       <button role="tab" id="tabBook" aria-selected="false">Song book</button>
       <button role="tab" id="tabQueue" aria-selected="false">Queue (<span id="qCount">0</span>)</button>
+      <button role="tab" id="tabStars" aria-selected="false">★ Stars</button>
     </div>
 
     <div id="paneSearch">
@@ -209,6 +241,52 @@ main.nostage .stagewrap{display:none}
       <p class="small">“Send queue to TV app” opens the songs in the YouTube app on your phone; tap the Cast icon to play them on your Samsung TV.</p>
       <div class="list" id="queue"></div>
       <div class="scores" id="scores"></div>
+    </div>
+
+<style>
+.lays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lays button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;min-height:auto;font-size:13px;border:1px solid var(--line);background:transparent}
+.lays button[aria-pressed=true]{background:#2b3a7a;outline:2px solid var(--amber)}
+.lays svg{width:100%;max-width:120px;height:auto}
+.pro{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border-radius:12px;padding:8px}
+.pro .th{width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--grad);display:grid;place-items:center;font:800 24px Outfit;color:#1a0d10}
+.pro .th img,.pro .th video{width:100%;height:100%;object-fit:cover}
+.pro b{display:block;overflow-wrap:anywhere}.pro .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pro .acts button{min-height:40px;font-size:14px;padding:0 10px}
+.addbox{display:grid;gap:8px;background:#0e1530;border:1px dashed var(--line);border-radius:12px;padding:10px}
+.addbox label.pick{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--card);font-weight:600;cursor:pointer}
+.stars h3{font-size:17px;margin:14px 0 6px}
+</style>
+    <div id="paneStars" class="stars" hidden>
+      <p class="small" style="margin-top:0">Your photo or video shows next to the YouTube karaoke while you sing. The karaoke video, sound and lyrics play normally in YouTube's player.</p>
+      <h3 style="margin-top:4px">Screen layout</h3>
+      <div class="lays" id="lays">
+        <button data-lay="off" aria-pressed="true"><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" fill="#000"/><rect x="0" y="0" width="160" height="90" rx="6" fill="#26315f"/><text x="80" y="50" fill="#a7b0d6" font-size="12" text-anchor="middle">karaoke</text></svg>Normal</button>
+        <button data-lay="star" aria-pressed="false"><svg viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" rx="6" fill="#2a1640"/><rect x="3" y="11" width="118" height="67" rx="4" fill="#26315f"/><text x="62" y="49" fill="#a7b0d6" font-size="11" text-anchor="middle">karaoke</text><rect x="125" y="6" width="32" height="78" rx="5" fill="#0b1024"/><rect x="129" y="14" width="24" height="32" rx="4" fill="#ff3d6e"/><rect x="129" y="52" width="24" height="5" rx="2" fill="#f3f5ff"/></svg>Star panel</button>
+        <button data-lay="bg" aria-pressed="false"><svg viewBox="0 0 160 90" aria-hidden="true"><defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#ff3d6e"/><stop offset="1" stop-color="#ffb020"/></linearGradient></defs><rect width="160" height="90" rx="6" fill="url(#g1)"/><rect x="19" y="3" width="122" height="68" rx="4" fill="#26315f"/><text x="80" y="41" fill="#a7b0d6" font-size="11" text-anchor="middle">karaoke</text><rect x="19" y="75" width="122" height="13" rx="4" fill="#0b1024"/><circle cx="29" cy="81.5" r="5" fill="#ffb020"/><rect x="38" y="79" width="40" height="5" rx="2" fill="#f3f5ff"/></svg>Your video background</button>
+      </div>
+      <div class="check"><input type="checkbox" id="optKb"><label for="optKb" style="margin:0">Moving photo (slow zoom on photos)</label></div>
+      <div class="check"><input type="checkbox" id="optPulse"><label for="optPulse" style="margin:0">Glow and pulse with my voice (uses the microphone)</label></div>
+      <label for="bgMode" style="display:block;font-weight:600;margin:12px 0 6px">Background</label>
+      <select id="bgMode" style="width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#0e1530;color:var(--ink);padding:0 10px"></select>
+
+      <h3>Singers</h3>
+      <div class="list" id="proList"></div>
+      <div class="addbox">
+        <input id="proName" placeholder="Singer's name" maxlength="24" aria-label="New singer's name">
+        <label class="pick" for="proFile" id="proPick">📷 Take a selfie or choose a photo / short video</label>
+        <input type="file" id="proFile" accept="image/*,video/*" hidden>
+        <button class="hot" id="proAdd">Add singer</button>
+      </div>
+
+      <h3>Background clips</h3>
+      <div class="list" id="bgList"></div>
+      <div class="addbox">
+        <label class="pick" for="bgFile">🎬 Add your own video or photo</label>
+        <input type="file" id="bgFile" accept="image/*,video/*" multiple hidden>
+        <p class="small" style="margin:0">Use your own phone videos, or free clips from <a href="https://www.pexels.com/videos/" target="_blank" rel="noopener">Pexels</a> or <a href="https://pixabay.com/videos/" target="_blank" rel="noopener">Pixabay</a> (free to use, even for business). Short clips (under 1 minute) work best; they loop.</p>
+      </div>
+      <p class="small">Photos and videos are saved only on this device (not uploaded anywhere). Add them on the device that plays to the TV.</p>
     </div>
   </section>
 </main>
@@ -277,7 +355,7 @@ $('btnLayout').onclick = () => { S.showPlayer = !S.showPlayer; save(); applyLayo
 applyLayout();
 
 /* ---------- tabs ---------- */
-const panes = {Search:'paneSearch', Browse:'paneBrowse', Book:'paneBook', Queue:'paneQueue'};
+const panes = {Search:'paneSearch', Browse:'paneBrowse', Book:'paneBook', Queue:'paneQueue', Stars:'paneStars'};
 const showTab = name => { for (const n in panes) { $('tab'+n).setAttribute('aria-selected', n === name); $(panes[n]).hidden = n !== name; } };
 for (const n in panes) $('tab'+n).onclick = () => showTab(n);
 
@@ -654,6 +732,7 @@ const load = s => {
     if (cur && st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING && st !== YT.PlayerState.PAUSED) $('tapPlay').hidden = false;
   }, 3500);
   $('nowTitle').textContent = s.title + (s.singer ? ' — ' + s.singer : '');
+  Star.show(s);
   const nb = $('nowBanner');
   nb.innerHTML = 'Now singing: <em>' + esc(s.singer || 'Next singer') + '</em> · ' + esc(s.title);
   nb.classList.add('on'); clearTimeout(nowT); nowT = setTimeout(() => nb.classList.remove('on'), 7000);
@@ -663,7 +742,7 @@ const playNext = () => {
   hideScore();
   const s = S.queue.shift(); save(); renderQueue();
   if (s) load(s);
-  else { cur = null; player.stopVideo(); $('idle').style.display = 'grid'; $('nowTitle').textContent = 'nothing yet'; }
+  else { cur = null; player.stopVideo(); $('idle').style.display = 'grid'; $('nowTitle').textContent = 'nothing yet'; Star.show(null); }
 };
 const playNow = s => {
   if (!S.showPlayer) { location.href = tvUrl(s.id); return; }
@@ -672,7 +751,7 @@ const playNow = s => {
 };
 $('btnStart').onclick = () => {
   started = true;
-  if (S.scoring && !mic.on) enableMic();
+  if ((S.scoring || S.star.pulse) && !mic.on) enableMic();
   if (mic.ctx) mic.ctx.resume();
   if (!ready) { toast('Player is loading, it will start by itself'); return; }
   if (!cur) { S.queue.length ? playNext() : toast('Reserve a song first'); }
@@ -698,6 +777,7 @@ $('btnFull').onclick = full;
 /* "Next up" banner in the last 20 seconds */
 const updateNext = () => {
   const nb = $('nextBanner');
+  Star.next(S.queue[0]);
   if (!ready || !cur || !S.queue.length) { nb.classList.remove('on'); return; }
   const left = player.getDuration() - player.getCurrentTime();
   const n = S.queue[0];
@@ -725,7 +805,7 @@ async function enableMic() {
     mic.on = true;
   } catch(err) {
     S.scoring = false; save();
-    toast('Microphone not allowed. Allow the mic in the browser to use scoring.');
+    toast('Microphone not allowed. Allow the mic in the browser to use scoring or the voice glow.');
   }
   setScoreBtn();
 }
@@ -762,6 +842,7 @@ setInterval(() => {
   rms = Math.sqrt(rms / mic.buf.length);
   mic.noise = rms < mic.noise ? Math.max(0.002, rms) : mic.noise * 1.003;
   $('micLvl').style.width = Math.min(100, rms * 400) + '%';
+  Star.level(rms > mic.noise * 2.5 ? Math.min(1, rms * 6) : 0);
   if (!S.scoring || !cur || !ready || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
   st.ticks++;
   if (rms > mic.noise * 3 && rms > 0.01) {
@@ -818,9 +899,155 @@ const finishSong = () => {
   scoreT = setTimeout(playNext, 9000);
 };
 
+
+/* ---------- ★ Stars: your photo / video beside the karaoke ---------- */
+S.star = Object.assign({lay:'off', kb:true, pulse:false, bg:'auto', pros:[], bgs:[]}, S.star || {});
+const Star = (() => {
+  /* Photos and videos are kept in this device's IndexedDB (too big for normal storage) */
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('setupgo-videoke-media', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('m');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('m', mode); const out = fn(t.objectStore('m')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+  const put = (id, blob) => tx('readwrite', st => st.put(blob, id));
+  const del = id => tx('readwrite', st => st.delete(id));
+  const get = id => tx('readonly', st => st.get(id));
+  const urls = {};
+  const url = async id => { if (urls[id]) return urls[id]; const b = await get(id).catch(() => null); return b ? (urls[id] = URL.createObjectURL(b)) : ''; };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const isVid = t => String(t).startsWith('video');
+  const initials = n => (n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+  const stage = $('stage'), side = $('starSide'), strip = $('starStrip'), bgL = $('bgLayer');
+  let current = null, lvl = 0, lastBg = '';
+
+  const mediaHtml = (src, type, name) => !src ? `<div class="ini">${esc(initials(name))}</div>`
+    : isVid(type) ? `<video src="${esc(src)}" muted loop playsinline autoplay></video>` : `<img src="${esc(src)}" alt="" class="${S.star.kb ? 'kb' : ''}">`;
+  const findPro = name => S.star.pros.find(p => p.name.trim().toLowerCase() === String(name || '').trim().toLowerCase());
+
+  const applyLay = () => {
+    stage.classList.toggle('lay-star', S.star.lay === 'star');
+    stage.classList.toggle('lay-bg', S.star.lay === 'bg');
+    for (const b of $('lays').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.lay === S.star.lay);
+  };
+
+  const pickBg = async pro => {
+    const m = S.star.bg;
+    let item = null;
+    if (m === 'none') item = null;
+    else if (m === 'auto') item = (pro && isVid(pro.type)) ? {id:pro.id, type:pro.type} : S.star.bgs[Math.floor(Math.random() * S.star.bgs.length)] || (pro ? {id:pro.id, type:pro.type} : null);
+    else if (m === 'singer') item = pro ? {id:pro.id, type:pro.type} : null;
+    else if (m === 'random') item = S.star.bgs[Math.floor(Math.random() * S.star.bgs.length)] || null;
+    else item = S.star.bgs.find(b => b.id === m) || null;
+    const key = item ? item.id + S.star.kb : 'none';
+    if (key === lastBg) return;
+    lastBg = key;
+    if (!item) { bgL.innerHTML = ''; return; }
+    const src = await url(item.id);
+    bgL.innerHTML = !src ? '' : isVid(item.type) ? `<video src="${esc(src)}" muted loop playsinline autoplay></video>` : `<img src="${esc(src)}" alt="" class="${S.star.kb ? 'kb' : ''}">`;
+  };
+
+  const show = async s => {
+    current = s;
+    applyLay();
+    if (S.star.lay === 'off') return;
+    const name = s ? (s.singer || 'Next singer') : 'SetupGo Videoke';
+    const pro = s ? findPro(s.singer) : null;
+    const src = pro ? await url(pro.id) : '';
+    const media = `<div class="starMedia">${mediaHtml(src, pro && pro.type, name)}</div>`;
+    const song = s ? `<div class="starSong">${esc(s.title)}</div>` : '';
+    side.innerHTML = `<div class="starNow">${s ? 'NOW SINGING' : 'RESERVE A SONG'}</div>${media}<div class="starName">${esc(name)}</div>${song}<div class="starNext" id="starNext1"></div>`;
+    strip.innerHTML = `${media}<div><div class="starNow">${s ? 'NOW SINGING' : 'RESERVE A SONG'}</div><div class="starName">${esc(name)}</div>${s ? `<div class="starSong" style="margin:0">${esc(s.title)}</div>` : ''}</div><div class="starNext" id="starNext2"></div>`;
+    pickBg(pro);
+    next(S.queue[0]);
+  };
+  const next = n => {
+    const t = n ? 'Next: ' + (n.singer || 'Next singer') + ' · ' + n.title : '';
+    for (const id of ['starNext1', 'starNext2']) { const el = $(id); if (el && el.textContent !== t) el.textContent = t; }
+  };
+  const level = v => {
+    if (!S.star.pulse || S.star.lay === 'off') { if (lvl) { lvl = 0; stage.style.setProperty('--lvl', 0); } return; }
+    lvl = lvl * 0.6 + v * 0.4;
+    stage.style.setProperty('--lvl', lvl.toFixed(3));
+  };
+
+  /* ----- Stars tab ----- */
+  const renderBgMode = () => {
+    const opts = [['auto', 'Automatic (singer\'s video, else a random clip)'], ['singer', 'Singer\'s own photo / video'], ['random', 'Random clip each song'], ['none', 'Plain SetupGo colours']]
+      .concat(S.star.bgs.map(b => [b.id, 'Always: ' + b.name]));
+    $('bgMode').innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    $('bgMode').value = opts.some(o => o[0] === S.star.bg) ? S.star.bg : 'auto';
+  };
+  const thumb = async (it, name) => { const src = await url(it.id); return src ? (isVid(it.type) ? `<video src="${esc(src)}" muted playsinline preload="metadata"></video>` : `<img src="${esc(src)}" alt="">`) : esc(initials(name)); };
+  const renderPros = async () => {
+    $('singerList').innerHTML = S.star.pros.map(p => `<option value="${esc(p.name)}">`).join('');
+    const rows = await Promise.all(S.star.pros.map(async (p, i) => `<div class="pro"><div class="th">${await thumb(p, p.name)}</div><div><b>${esc(p.name)}</b><span class="small">${isVid(p.type) ? 'Video' : 'Photo'}</span></div>
+      <div class="acts"><button class="hot" data-a="use" data-i="${i}">Sing next</button><button data-a="del" data-i="${i}">Remove</button></div></div>`));
+    $('proList').innerHTML = rows.join('') || '<div class="empty">No singers yet. Add a selfie or a short video below.</div>';
+  };
+  const renderBgs = async () => {
+    const rows = await Promise.all(S.star.bgs.map(async (b, i) => `<div class="pro"><div class="th">${await thumb(b, b.name)}</div><div><b>${esc(b.name)}</b><span class="small">${isVid(b.type) ? 'Video clip' : 'Photo'}</span></div>
+      <div class="acts"><button data-a="del" data-i="${i}">Remove</button></div></div>`));
+    $('bgList').innerHTML = rows.join('') || '<div class="empty">No clips yet. The plain SetupGo colours are used.</div>';
+    renderBgMode();
+  };
+  const saveFile = async (file, kind) => {
+    if (!/^(image|video)\//.test(file.type)) throw new Error('Choose a photo or a video file.');
+    if (file.size > 300 * 1024 * 1024) throw new Error('That video is too big (over 300 MB). Use a shorter clip.');
+    const id = kind + '-' + uid();
+    await put(id, file);
+    return {id, type:file.type};
+  };
+
+  $('lays').onclick = e => { const b = e.target.closest('button[data-lay]'); if (!b) return; S.star.lay = b.dataset.lay; save(); lastBg = ''; show(current); toast(b.dataset.lay === 'off' ? 'Normal karaoke screen' : 'Star mode on. Press Full screen (TV) to see it big.'); };
+  $('optKb').checked = S.star.kb; $('optPulse').checked = S.star.pulse;
+  $('optKb').onchange = e => { S.star.kb = e.target.checked; save(); lastBg = ''; show(current); };
+  $('optPulse').onchange = e => { S.star.pulse = e.target.checked; save(); if (S.star.pulse && !mic.on) enableMic(); if (S.star.pulse) toast('Put the mic or phone near the singer, away from the speakers'); };
+  $('bgMode').onchange = e => { S.star.bg = e.target.value; save(); lastBg = ''; show(current); };
+  $('proFile').onchange = () => { const f = $('proFile').files[0]; $('proPick').textContent = f ? '✓ ' + f.name : '📷 Take a selfie or choose a photo / short video'; };
+  $('proAdd').onclick = async () => {
+    const name = $('proName').value.trim(), f = $('proFile').files[0];
+    if (!name) { toast('Type the singer\'s name first'); return; }
+    if (!f) { toast('Take a selfie or choose a photo / video'); return; }
+    $('proAdd').disabled = true;
+    try {
+      const old = findPro(name);
+      const it = await saveFile(f, 'pro');
+      if (old) { del(old.id).catch(() => {}); Object.assign(old, it); } else S.star.pros.push({name, ...it});
+      save(); $('proName').value = ''; $('proFile').value = ''; $('proPick').textContent = '📷 Take a selfie or choose a photo / short video';
+      await renderPros(); toast(name + ' added' + (old ? ' (photo updated)' : '')); lastBg = ''; show(current);
+    } catch(err) { toast(err.message && err.message.includes('Quota') ? 'This device is out of space for photos/videos. Remove some clips.' : (err.message || 'Could not save')); }
+    finally { $('proAdd').disabled = false; }
+  };
+  $('proList').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const p = S.star.pros[+b.dataset.i]; if (!p) return;
+    if (b.dataset.a === 'use') { $('singer').value = p.name; S.singer = p.name; save(); toast(p.name + ' will sing the next song you reserve'); showTab('Search'); }
+    if (b.dataset.a === 'del') { S.star.pros.splice(+b.dataset.i, 1); del(p.id).catch(() => {}); save(); renderPros(); lastBg = ''; show(current); }
+  };
+  $('bgFile').onchange = async e => {
+    for (const f of e.target.files) {
+      try { const it = await saveFile(f, 'bg'); S.star.bgs.push({name:f.name.replace(/\.[^.]+$/, '').slice(0, 30), ...it}); }
+      catch(err) { toast(err.message && err.message.includes('Quota') ? 'This device is out of space for clips.' : (err.message || 'Could not save ' + f.name)); }
+    }
+    save(); e.target.value = ''; renderBgs();
+  };
+  $('bgList').onclick = e => {
+    const b = e.target.closest('button[data-a=del]'); if (!b) return;
+    const it = S.star.bgs.splice(+b.dataset.i, 1)[0]; if (!it) return;
+    if (S.star.bg === it.id) S.star.bg = 'auto';
+    del(it.id).catch(() => {}); save(); renderBgs(); lastBg = ''; show(current);
+  };
+
+  renderPros(); renderBgs(); applyLay(); show(null);
+  return {show, next, level};
+})();
+
 /* keyboard */
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input') || $('dlg').open) return;
+  if (e.target.matches('input,select') || $('dlg').open) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); $('btnPause').click(); }
   if (k === 'n') $('btnSkip').click();
