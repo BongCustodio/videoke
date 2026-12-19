@@ -81,8 +81,15 @@ main.nostage .stagewrap{display:none}
 </header>
 
 <style>
+.needs{background:rgba(255,176,32,.08);border:1px solid rgba(255,176,32,.45);border-radius:14px;padding:12px 16px;margin:14px 0}
+.needs b{color:var(--amber)}
+.needs ul{margin:8px 0 0;padding-left:20px}
+.needs li{margin:5px 0}
+.warn a,.warn button{color:#fff;font-weight:700}
+.warn button{background:var(--rose);border:0;border-radius:999px;padding:6px 14px;margin:8px 8px 0 0;cursor:pointer}
 .warn{background:#3a1424;border:1px solid var(--rose);color:#ffd5de;padding:12px 16px;margin:12px 16px 0;border-radius:12px;display:none}
 </style>
+<div class="warn" id="fbWarn"><b>You opened this inside Facebook.</b> Facebook's built-in browser may forget your YouTube key and limit full screen. For the best experience, tap <b>⋮</b> or <b>⋯</b> at the top right and choose <b>Open in browser</b> (or <b>Open in Chrome</b>).<br><button type="button" id="fbChrome" hidden>Open in Chrome</button><button type="button" id="fbCopy">Copy link</button></div>
 <div class="warn" id="fileWarn">This page was opened directly as a file. YouTube videos won't play that way. Open it from your website (GitHub Pages / setupgo.net) instead.</div>
 
 <main id="main">
@@ -305,6 +312,13 @@ try { const saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
 
 if (location.protocol === 'file:') $('fileWarn').style.display = 'block';
+/* Facebook / Messenger / Instagram in-app browser: suggest a real browser */
+window.IN_FB = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.userAgent);
+if (window.IN_FB) {
+  $('fbWarn').style.display = 'block';
+  if (/Android/i.test(navigator.userAgent)) { const b = $('fbChrome'); b.hidden = false; b.onclick = () => { location.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end'; }; }
+  $('fbCopy').onclick = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname); $('fbCopy').textContent = 'Copied! Paste it in Chrome or Safari'; } catch (e) { $('fbCopy').textContent = location.origin + location.pathname; } };
+}
 
 let toastT;
 const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); };
@@ -977,6 +991,13 @@ const WIZ = [
   () => `<p class="stepno">Welcome</p><h2>Let's set up SetupGo Videoke</h2>
     <p>This takes about 10 minutes, one time only on this device. You will:</p>
     <ol><li>Install the app on this ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'computer'}</li><li>Get your own free YouTube search key from Google</li><li>Test it and sing!</li></ol>
+    <div class="needs"><b>What you need</b><ul>
+      <li>📱💻 A <b>phone, laptop or PC</b> with Chrome, Edge or Safari</li>
+      <li>📶 A <b>strong Wi-Fi or internet connection</b>: at least 5 Mbps, and 10 Mbps or more for clear HD on a TV</li>
+      <li>📧 A <b>Google (Gmail) account</b> for the free YouTube key</li>
+      <li>📺 Optional: a TV. Connect a laptop with an <b>HDMI cable</b>, or send songs to the TV's YouTube app</li>
+    </ul></div>
+    ${window.IN_FB ? `<div class="needs" style="border-color:var(--rose);background:rgba(255,61,110,.1)"><b style="color:#ff8aa6">Opened from Facebook?</b><br>Before you start, tap <b>⋮</b> or <b>⋯</b> at the top right and choose <b>Open in browser</b> (or <b>Open in Chrome</b>). Facebook's built-in browser may forget your key.${/Android/i.test(navigator.userAgent) ? `<br><button type="button" class="bigbtn" style="min-height:40px;margin-top:8px" onclick="location.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end'">Open in Chrome</button>` : ''}</div>` : ''}
     <p class="small">Everything stays on this device. Your key is never sent to SetupGo.</p>`,
   () => `<p class="stepno">Step 1 of 4 · Install</p><h2>Install the app</h2>
     ${isInstalled() ? '<p class="ok">Already installed. You are using the app version.</p>' : installEvt
